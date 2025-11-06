@@ -1,11 +1,11 @@
-# 02_preprocess.py
+# 02_preprocess.py (con flag USE_SCALER_EXTERN)
 # ─────────────────────────────────────────────────────────
-# PREPROCESADO + REPORT (checks, tablas y gráficas)
+# PREPROCESADO + REPORT
 # - Split (estratificado por defecto, temporal opcional)
-# - Imputación (mediana) + Escalado (solo TRAIN)
+# - Imputación (mediana) SIEMPRE
+# - Escalado EXTERNO opcional (StandardScaler) controlado por USE_SCALER_EXTERN
 # - One-hot consistente de station_code
-# - Guardado de datasets y artefactos
-# - Report final: sanity checks + tablas + gráficos
+# - Guardado de datasets y artefactos coherente con la opción elegida
 # ─────────────────────────────────────────────────────────
 
 import os, json, joblib
@@ -24,13 +24,15 @@ OUT_PP_DIR = "artifacts/preprocess"
 os.makedirs(OUT_DS_DIR, exist_ok=True)
 os.makedirs(OUT_PP_DIR, exist_ok=True)
 
-USE_TEMPORAL_SPLIT = False  # 🗓️ True = split temporal; False = estratificado
+USE_TEMPORAL_SPLIT = False     # 🗓️ True = split temporal; False = estratificado
+USE_SCALER_EXTERN  = False      # 🔁 True = escalar fuera con StandardScaler | False = sin escalar (usar Normalization en Keras)
 RANDOM_STATE = 42
-TARGET = "dangerLevel"
-CAT_COL = "station_code"
+
+TARGET   = "dangerLevel"
+CAT_COL  = "station_code"
 DATE_COL = "datum"
 
-SHOW_PLOTS = True  # 👀 Pon a False si no quieres ver gráficas en ejecución
+SHOW_PLOTS = True
 
 print(f"[INFO] 📥 Cargando dataset final: {DATA_FINAL_PATH}")
 df = pd.read_csv(DATA_FINAL_PATH)
@@ -40,7 +42,7 @@ assert TARGET in df.columns, "❌ No está la columna target"
 assert DATE_COL in df.columns, "❌ Falta 'datum' (necesario para split temporal)"
 df[DATE_COL] = pd.to_datetime(df[DATE_COL], errors="coerce")
 
-# ====== Separar X/y base (quitamos target y fecha cruda) ======
+# ====== X / y base (quitamos target y fecha) ======
 X_all = df.drop(columns=[TARGET, DATE_COL])
 y_all = df[TARGET].astype(int).values
 
@@ -70,19 +72,28 @@ categorical_cols = [CAT_COL] if CAT_COL in X_train_raw.columns else []
 numeric_cols = [c for c in X_train_raw.columns if c not in categorical_cols]
 print(f"[INFO] 🔢 Numéricas: {len(numeric_cols)} | 🔤 Categóricas: {categorical_cols or '—'}")
 
-# ====== Imputación + Escalado (solo numéricas y SOLO con train) ======
+# ====== Imputación (SIEMPRE) ======
 imputer = SimpleImputer(strategy="median")
-scaler  = StandardScaler()
 
 X_train_num_imp = imputer.fit_transform(X_train_raw[numeric_cols])
 X_val_num_imp   = imputer.transform(X_val_raw[numeric_cols])
 X_test_num_imp  = imputer.transform(X_test_raw[numeric_cols])
 
-X_train_num_scaled = scaler.fit_transform(X_train_num_imp)
-X_val_num_scaled   = scaler.transform(X_val_num_imp)
-X_test_num_scaled  = scaler.transform(X_test_num_imp)
+# ====== Escalado externo (OPCIONAL) ======
+if USE_SCALER_EXTERN:
+    print("[INFO] ⚖️ Aplicando StandardScaler externo (fit en TRAIN, transform en VAL/TEST).")
+    scaler = StandardScaler()
+    X_train_num_proc = scaler.fit_transform(X_train_num_imp)
+    X_val_num_proc   = scaler.transform(X_val_num_imp)
+    X_test_num_proc  = scaler.transform(X_test_num_imp)
+else:
+    print("[INFO] 🚫 Sin escalado externo (usa layers.Normalization() en Keras).")
+    X_train_num_proc = X_train_num_imp
+    X_val_num_proc   = X_val_num_imp
+    X_test_num_proc  = X_test_num_imp
+    scaler = None  # para guardado condicional
 
-# ====== One-hot consistente de station_code ======
+# ====== One-hot consistente (station_code) ======
 def ohe_station(df_part, categories):
     if not categories:
         return pd.DataFrame(index=df_part.index)
@@ -101,18 +112,18 @@ else:
     X_val_cat   = pd.DataFrame(index=X_val_raw.index)
     X_test_cat  = pd.DataFrame(index=X_test_raw.index)
 
-# ====== Ensamblar matrices finales (orden fijo) ======
-X_train = np.hstack([X_train_num_scaled, X_train_cat.values])
-X_val   = np.hstack([X_val_num_scaled,   X_val_cat.values])
-X_test  = np.hstack([X_test_num_scaled,  X_test_cat.values])
+# ====== Ensamblado final ======
+X_train = np.hstack([X_train_num_proc, X_train_cat.values])
+X_val   = np.hstack([X_val_num_proc,   X_val_cat.values])
+X_test  = np.hstack([X_test_num_proc,  X_test_cat.values])
 
 columns_order = numeric_cols + list(X_train_cat.columns)
 n_num = len(numeric_cols)
 
 print(f"[OK] 📦 Preprocesado → Train:{X_train.shape} | Val:{X_val.shape} | Test:{X_test.shape}")
 
-# ====== Checks rápidos ======
-assert not np.isnan(X_train).any() and not np.isnan(X_val).any() and not np.isnan(X_test).any(), "❌ Hay NaN"
+# ====== Checks ======
+assert not np.isnan(X_train).any() and not np.isnan(X_val).any() and not np.isnan(X_test).any(), "❌ Hay NaN en matrices finales"
 assert X_train.shape[1] == X_val.shape[1] == X_test.shape[1], "❌ Nº de columnas distinto entre splits"
 print("[OK] ✅ Sin NaN y misma dimensionalidad en los tres splits.")
 
@@ -127,18 +138,42 @@ print("[OK] 💾 Datasets guardados en artifacts/datasets")
 
 # ====== Guardado artefactos ======
 joblib.dump(imputer, os.path.join(OUT_PP_DIR, "imputer.pkl"))
-joblib.dump(scaler,  os.path.join(OUT_PP_DIR, "scaler.pkl"))
 with open(os.path.join(OUT_PP_DIR, "columns.json"), "w") as f:
     json.dump(columns_order, f, indent=2)
 with open(os.path.join(OUT_PP_DIR, "station_categories.json"), "w") as f:
     json.dump(station_categories, f, indent=2)
 
-# class_weight y distribución
+# Guardar scaler solo si se usó
+if USE_SCALER_EXTERN:
+    joblib.dump(scaler,  os.path.join(OUT_PP_DIR, "scaler.pkl"))
+    print("[OK] 💾 Guardado scaler.pkl (escala externa activada).")
+else:
+    # Guarda un config para que el script de entrenamiento sepa que debe usar Normalization
+    with open(os.path.join(OUT_PP_DIR, "preprocess_config.json"), "w") as f:
+        json.dump({"use_scaler_extern": False}, f, indent=2)
+    print("[OK] 📝 Guardado preprocess_config.json (usar Normalization en Keras).")
+
+# class_weight y distribución (útil para CLASIFICACIÓN)
 class_values = np.unique(y_train)
 class_w = compute_class_weight(class_weight='balanced', classes=class_values, y=y_train)
 class_weight_dict = {int(c): float(w) for c, w in zip(class_values, class_w)}
 with open(os.path.join(OUT_PP_DIR, "class_weight.json"), "w") as f:
     json.dump(class_weight_dict, f, indent=2)
+print(f"[OK] 🧮 class_weight: {class_weight_dict}")
+
+# ====== REPORT ======
+print("\n" + "="*70)
+print("📋 REPORT DEL PREPROCESADO")
+print("="*70)
+
+if USE_SCALER_EXTERN and n_num > 0:
+    tr_means = X_train[:, :n_num].mean(axis=0)
+    tr_stds  = X_train[:, :n_num].std(axis=0)
+    print(f"[INFO] ⚖️ Numéricas (TRAIN, ESCALADAS): mean~0, std~1")
+    print("      → mean (5 primeras):", np.round(tr_means[:5], 4))
+    print("      → std  (5 primeras):", np.round(tr_stds[:5], 4))
+else:
+    print("[INFO] ⚖️ Numéricas NO escaladas externamente (habrá que usar Normalization en Keras).")
 
 def class_df(y):
     k, c = np.unique(y, return_counts=True)
@@ -146,48 +181,20 @@ def class_df(y):
     return pd.DataFrame({"count": c, "percent": pct}, index=k)
 
 dist_train = class_df(y_train); dist_val = class_df(y_val); dist_test = class_df(y_test)
-dist_dict = {
-    "train": dist_train["count"].astype(int).to_dict(),
-    "val":   dist_val["count"].astype(int).to_dict(),
-    "test":  dist_test["count"].astype(int).to_dict(),
-}
-with open(os.path.join(OUT_PP_DIR, "class_distribution.json"), "w") as f:
-    json.dump(dist_dict, f, indent=2)
-
-print(f"[OK] 🧮 class_weight: {class_weight_dict}")
-print(f"[OK] 📊 dist clases (counts): {dist_dict}")
-
-# ─────────────────────────────────────────────────────────
-# REPORT: Checks + Tablas + Gráficas
-# ─────────────────────────────────────────────────────────
-print("\n" + "="*70)
-print("📋 REPORT DEL PREPROCESADO (checks, tablas y gráficas)")
-print("="*70)
-
-# 1) Media y std de numéricas en TRAIN (deberían ~0 y ~1)
-tr_means = X_train[:, :n_num].mean(axis=0)
-tr_stds  = X_train[:, :n_num].std(axis=0)
-print(f"[INFO] ⚖️ Numéricas en TRAIN: {n_num}")
-print("      → mean (5 primeras):", np.round(tr_means[:5], 4))
-print("      → std  (5 primeras):", np.round(tr_stds[:5], 4))
-
-# 2) Tabla de distribución de clases por split
-print("\n[INFO] 🧮 Distribución por split (count/percent):")
+print("\n[INFO] 🧮 Distribución por split:")
 print("Train:\n", dist_train)
 print("Val:\n",   dist_val)
 print("Test:\n",  dist_test)
 
-# 3) Valores únicos en OHE (train)
+# OHE sanity
 ohe_cols_idx = [i for i, c in enumerate(columns_order) if str(c).startswith(f"{CAT_COL}_")]
 if ohe_cols_idx:
     uniq_vals = np.unique(X_train[:, ohe_cols_idx])
-    print(f"\n[INFO] 🧩 Valores únicos en OHE (train): {uniq_vals[:5]} (deberían ser 0/1)")
+    print(f"\n[INFO] 🧩 OHE (train) valores únicos: {uniq_vals[:5]} (deberían ser 0/1)")
 else:
     print("\n[INFO] ℹ️ No hay columnas OHE (sin station_code).")
 
-# 4) Gráficas (si SHOW_PLOTS=True)
 if SHOW_PLOTS:
-    # 4a) Barras: % por clase y por split
     labels = sorted(set(np.unique(y_train)) | set(np.unique(y_val)) | set(np.unique(y_test)))
     train_pct = [(y_train == k).mean()*100 for k in labels]
     val_pct   = [(y_val   == k).mean()*100 for k in labels]
@@ -198,21 +205,16 @@ if SHOW_PLOTS:
     plt.bar(x - w, train_pct, width=w, label="Train")
     plt.bar(x,     val_pct,   width=w, label="Val")
     plt.bar(x + w, test_pct,  width=w, label="Test")
-    plt.xticks(x, labels)
-    plt.ylabel("% muestras")
+    plt.xticks(x, labels); plt.ylabel("% muestras")
     plt.title("Distribución de clases por split")
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+    plt.legend(); plt.tight_layout(); plt.show()
 
-    # 4b) Histograma de la 1ª numérica como ejemplo
     if n_num > 0:
         plt.figure()
         plt.hist(X_train[:, 0], bins=40)
-        plt.title(f"Histograma TRAIN: {numeric_cols[0]}")
-        plt.xlabel("valor (escalado)")
-        plt.ylabel("frecuencia")
-        plt.tight_layout()
-        plt.show()
+        title = "Hist TRAIN (escalado)" if USE_SCALER_EXTERN else "Hist TRAIN (sin escalar)"
+        plt.title(f"{title}: {numeric_cols[0]}")
+        plt.xlabel("valor"); plt.ylabel("frecuencia")
+        plt.tight_layout(); plt.show()
 
 print("\n✅ Report del preprocesado FINALIZADO.")
