@@ -46,6 +46,8 @@ df[DATE_COL] = pd.to_datetime(df[DATE_COL], errors="coerce")
 X_all = df.drop(columns=[TARGET, DATE_COL])
 y_all = df[TARGET].astype(int).values
 
+#-------------------------------------------------------------------------------------------
+
 # ====== Split ======
 if USE_TEMPORAL_SPLIT:
     print("[INFO] 🗓️ Using TEMPORAL split (70/15/15).")
@@ -67,6 +69,8 @@ else:
 
 print(f"[OK] 🔧 Split (raw) → Train:{X_train_raw.shape}  Val:{X_val_raw.shape}  Test:{X_test_raw.shape}")
 
+#-------------------------------------------------------------------------------------------
+
 # ====== Numerical and categorical columns ======
 categorical_cols = [CAT_COL] if CAT_COL in X_train_raw.columns else []
 numeric_cols = [c for c in X_train_raw.columns if c not in categorical_cols]
@@ -79,7 +83,9 @@ X_train_num_imp = imputer.fit_transform(X_train_raw[numeric_cols])
 X_val_num_imp   = imputer.transform(X_val_raw[numeric_cols])
 X_test_num_imp  = imputer.transform(X_test_raw[numeric_cols])
 
-# ====== External scaling (OPTIONAL) ======
+#-------------------------------------------------------------------------------------------
+
+# ====== External scaling (OPTIONAL) ====== We could do the scaling inside Keras with layers.Normalization()
 if USE_SCALER_EXTERN:
     print("[INFO] ⚖️ Applying external StandardScaler (fit on TRAIN, transform on VAL/TEST).")
     scaler = StandardScaler()
@@ -112,6 +118,8 @@ else:
     X_val_cat   = pd.DataFrame(index=X_val_raw.index)
     X_test_cat  = pd.DataFrame(index=X_test_raw.index)
 
+# -------------------------------------------------------------------------------------------
+
 # ====== Final assembly ======
 X_train = np.hstack([X_train_num_proc, X_train_cat.values])
 X_val   = np.hstack([X_val_num_proc,   X_val_cat.values])
@@ -126,6 +134,9 @@ print(f"[OK] 📦 Preprocessing → Train:{X_train.shape} | Val:{X_val.shape} | 
 assert not np.isnan(X_train).any() and not np.isnan(X_val).any() and not np.isnan(X_test).any(), "❌ There are NaNs in the final matrices"
 assert X_train.shape[1] == X_val.shape[1] == X_test.shape[1], "❌ Different number of columns between splits"
 print("[OK] ✅ No NaNs and same dimensionality in the three splits.")
+
+
+#-------------------------------------------------------------------------------------------
 
 # ====== Save datasets ======
 np.savez_compressed(os.path.join(OUT_DS_DIR, "X_train.npz"), X_train=X_train)
@@ -160,6 +171,8 @@ class_weight_dict = {int(c): float(w) for c, w in zip(class_values, class_w)}
 with open(os.path.join(OUT_PP_DIR, "class_weight.json"), "w") as f:
     json.dump(class_weight_dict, f, indent=2)
 print(f"[OK] 🧮 class_weight: {class_weight_dict}")
+
+#-------------------------------------------------------------------------------------------
 
 # ====== REPORT ======
 print("\n" + "="*70)
