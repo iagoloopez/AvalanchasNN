@@ -1,10 +1,10 @@
 # 01_load_data.py
 # ─────────────────────────────────────────────────────────
-# Objetivo: CARGA DE DATOS (simple, clara, robusta)
-# - Edita SOLO la variable FILE_PATH para apuntar a tu CSV
-# - Lee el dataset
-# - Convierte 'datum' a datetime (si existe)
-# - Muestra info esencial para verificar que todo está OK
+# Goal: DATA LOADING (simple, clear, robust)
+# - Edit ONLY the FILE_PATH variable to point to your CSV
+# - Read the dataset
+# - Convert 'datum' to datetime (if it exists)
+# - Show essential info to verify that everything is OK
 # ─────────────────────────────────────────────────────────
 
 import os
@@ -12,80 +12,80 @@ import sys
 import pandas as pd
 import numpy as np
 
-# === 1) RUTA DEL ARCHIVO (edita aquí) ===================
-# Ejemplos:
+# === 1) FILE PATH (edit here) ===========================
+# Examples:
 FILE_PATH = "data/data_rf2_tidy.csv"
 
-# === 2) CARGA SEGURA DEL CSV ============================
+# === 2) SAFE CSV LOADING ================================
 if not os.path.exists(FILE_PATH):
-    print(f"[ERROR] No se encuentra el archivo: {FILE_PATH}")
+    print(f"[ERROR] File not found: {FILE_PATH}")
     sys.exit(1)
 
-print(f"[INFO] Leyendo CSV desde: {FILE_PATH}")
+print(f"[INFO] Reading CSV from: {FILE_PATH}")
 df = pd.read_csv(FILE_PATH)
-print("[OK] CSV cargado")
+print("[OK] CSV loaded")
 
-# === 3) PARSEO DE FECHAS (si existe 'datum') ============
+# === 3) DATE PARSING (if 'datum' exists) ================
 if "datum" in df.columns:
     df["datum"] = pd.to_datetime(df["datum"], errors="coerce")
-    print(f"[OK] 'datum' convertido a datetime. Rango: {df['datum'].min()} → {df['datum'].max()}")
+    print(f"[OK] 'datum' converted to datetime. Range: {df['datum'].min()} → {df['datum'].max()}")
 else:
-    print("[WARN] Columna 'datum' no encontrada (se añadirá más adelante si aplica).")
+    print("[WARN] Column 'datum' not found (it will be added later if applicable).")
 
-# === 4) CHEQUEOS BÁSICOS ================================
-print(f"[INFO] Forma del dataset: {df.shape[0]} filas × {df.shape[1]} columnas")
-print("[INFO] Tipos de datos (top 10 columnas como muestra):")
+# === 4) BASIC CHECKS ====================================
+print(f"[INFO] Dataset shape: {df.shape[0]} rows × {df.shape[1]} columns")
+print("[INFO] Data types (top 10 columns as sample):")
 print(df.dtypes.head(10))
 
-# Nulos (vista rápida)
-print("[INFO] Top-10 columnas con más nulos:")
+# Nulls (quick view)
+print("[INFO] Top 10 columns with the most null values:")
 print(df.isna().sum().sort_values(ascending=False).head(10))
 
-# Vistazo a columnas y primeras filas
-print("[INFO] Primeras columnas:")
+# Quick look at columns and first rows
+print("[INFO] First columns:")
 print(df.columns.tolist()[:15])
-print("[INFO] Primeras 5 filas:")
+print("[INFO] First 5 rows:")
 print(df.head())
 
-# === 5) (Opcional) GUARDAR UNA VERSIÓN LIMPIA DE FECHA ===
+# === 5) (Optional) SAVE A VERSION WITH PARSED DATES =====
 OUT_PATH = "data/data_rf2_tidy_datetime.csv"
 df.to_csv(OUT_PATH, index=False)
-print(f"[OK] Copia guardada en: {OUT_PATH}")
+print(f"[OK] Copy saved to: {OUT_PATH}")
 
 
 # ─────────────────────────────────────────────────────────
-# 6) EDA BÁSICO (distribuciones y chequeos clave) 🔎📊
+# 6) BASIC EDA (distributions and key checks) 🔎📊
 # ─────────────────────────────────────────────────────────
 
 TARGET = "dangerLevel"
 
-# 6.1) Verificar que el target existe ✅
+# 6.1) Check that the target exists ✅
 if TARGET not in df.columns:
-    print(f"[ERROR] ❌ La columna target '{TARGET}' no existe en el dataset.")
+    print(f"[ERROR] ❌ Target column '{TARGET}' does not exist in the dataset.")
     sys.exit(1)
 else:
-    print(f"[OK] ✅ Target '{TARGET}' encontrado. Tipo: {df[TARGET].dtype}")
+    print(f"[OK] ✅ Target '{TARGET}' found. Type: {df[TARGET].dtype}")
 
-# 6.2) Distribución del target (conteo y porcentaje) 🧮📈
+# 6.2) Target distribution (count and percentage) 🧮📈
 counts = df[TARGET].value_counts().sort_index()
 props  = (df[TARGET].value_counts(normalize=True).sort_index() * 100).round(2)
 
-print("\n[INFO] 📊 Distribución de 'dangerLevel' (conteo y %):")
+print("\n[INFO] 📊 'dangerLevel' distribution (count and %):")
 dist_df = pd.DataFrame({"count": counts, "percent_%": props})
 print(dist_df)
 
-# 6.3) Rango temporal y registros por año/mes 🗓️⏱️
+# 6.3) Time range and records per year/month 🗓️⏱️
 if "datum" in df.columns:
-    # Aseguramos tipo datetime por si vienes de otro script
+    # Ensure datetime type in case you come from another script
     df["datum"] = pd.to_datetime(df["datum"], errors="coerce")
 
-    print(f"\n[INFO] 🗓️ Rango temporal confirmado: {df['datum'].min()} → {df['datum'].max()}")
+    print(f"\n[INFO] 🗓️ Confirmed time range: {df['datum'].min()} → {df['datum'].max()}")
 
     df["year"]  = df["datum"].dt.year
     df["month"] = df["datum"].dt.month
 
     by_year = df.groupby("year").size().rename("n").reset_index()
-    print("\n[INFO] 📅 Registros por AÑO (primeras filas):")
+    print("\n[INFO] 📅 Records per YEAR (first rows):")
     print(by_year.head(10))
 
     by_year_month = (
@@ -95,28 +95,28 @@ if "datum" in df.columns:
           .reset_index()
           .sort_values(["year", "month"])
     )
-    print("\n[INFO] 📅 Registros por AÑO-MES (primeras 12 filas):")
+    print("\n[INFO] 📅 Records per YEAR-MONTH (first 12 rows):")
     print(by_year_month.head(12))
 else:
-    print("\n[WARN] ⚠️ 'datum' no está disponible; no se puede hacer EDA temporal.")
+    print("\n[WARN] ⚠️ 'datum' is not available; temporal EDA cannot be performed.")
 
-# 6.4) Estaciones y sectores (panorama) 🏔️📍
+# 6.4) Stations and sectors (overview) 🏔️📍
 if "station_code" in df.columns:
     n_stations = df["station_code"].nunique()
     top_station = df["station_code"].value_counts().head(5)
-    print(f"\n[INFO] 🏷️ Nº de estaciones únicas: {n_stations}")
-    print("[INFO] 🏆 Top-5 estaciones por nº de registros:")
+    print(f"\n[INFO] 🏷️ Number of unique stations: {n_stations}")
+    print("[INFO] 🏆 Top-5 stations by number of records:")
     print(top_station)
 else:
-    print("\n[WARN] ⚠️ 'station_code' no está en el dataset.")
+    print("\n[WARN] ⚠️ 'station_code' is not in the dataset.")
 
 if "sector_id" in df.columns:
     n_sectors = df["sector_id"].nunique()
-    print(f"[INFO] 🧭 Nº de sectores únicos: {n_sectors}")
+    print(f"[INFO] 🧭 Number of unique sectors: {n_sectors}")
 else:
-    print("[WARN] ⚠️ 'sector_id' no está en el dataset.")
+    print("[WARN] ⚠️ 'sector_id' is not in the dataset.")
 
-# 6.5) Variables meteorológicas principales: nulos y rangos 🌡️❄️💨
+# 6.5) Main meteorological variables: nulls and ranges 🌡️❄️💨
 meteo_cols = [
     "TA", "TSS_meas", "RH", "VW", "DW",
     "ISWR", "ILWR", "HN24", "HN72_24", "SWE",
@@ -125,39 +125,39 @@ meteo_cols = [
 present_meteo = [c for c in meteo_cols if c in df.columns]
 
 if present_meteo:
-    print("\n[INFO] 🌦️ Nulos por variable meteo (top):")
+    print("\n[INFO] 🌦️ Nulls per meteo variable (top):")
     print(df[present_meteo].isna().sum().sort_values(ascending=False))
 
-    # Estadísticos simples para rango/valores raros
-    print("\n[INFO] 📐 Estadísticos básicos de meteo (describe):")
+    # Simple statistics for ranges / odd values
+    print("\n[INFO] 📐 Basic statistics of meteo variables (describe):")
     print(df[present_meteo].describe().T[["mean","std","min","25%","50%","75%","max"]].round(3).head(12))
 else:
-    print("\n[WARN] ⚠️ No se encontraron las columnas meteo esperadas (revisa nombres).")
+    print("\n[WARN] ⚠️ None of the expected meteo columns were found (check column names).")
 
-# 6.6) Nota final y siguientes pasos 🧭✅
-print("\n[OK] ✅ EDA básico completado.")
-print("[➡️] Siguiente paso recomendado: Feature Engineering (month_sin/cos) y selección de columnas para el modelo.")
-print("[➡️] También: decidir tipo de split (temporal vs estratificado) antes de pasar a imputación/escalado.")
+# 6.6) Final note and next steps 🧭✅
+print("\n[OK] ✅ Basic EDA completed.")
+print("[➡️] Recommended next step: Feature Engineering (month_sin/cos) and column selection for the model.")
+print("[➡️] Also: decide split type (temporal vs stratified) before moving to imputation/scaling.")
 
 
 # ─────────────────────────────────────────────────────────
-# 7) FEATURE ENGINEERING + SELECCIÓN DE COLUMNAS 🧠⚙️
+# 7) FEATURE ENGINEERING + COLUMN SELECTION 🧠⚙️
 # ─────────────────────────────────────────────────────────
 
 print("\n" + "="*70)
-print("🧩 FEATURE ENGINEERING Y SELECCIÓN DE VARIABLES")
+print("🧩 FEATURE ENGINEERING AND VARIABLE SELECTION")
 print("="*70)
 
-# 7.1) Crear variables temporales cíclicas (month_sin / month_cos) 🗓️🔄
+# 7.1) Create cyclical temporal variables (month_sin / month_cos) 🗓️🔄
 if "datum" in df.columns:
     df["month"] = df["datum"].dt.month
     df["month_sin"] = np.sin(2 * np.pi * df["month"] / 12)
     df["month_cos"] = np.cos(2 * np.pi * df["month"] / 12)
-    print("[OK] ✅ Variables temporales 'month_sin' y 'month_cos' creadas correctamente.")
+    print("[OK] ✅ Temporal variables 'month_sin' and 'month_cos' created successfully.")
 else:
-    print("[WARN] ⚠️ No se pudo crear month_sin/cos porque 'datum' no existe.")
+    print("[WARN] ⚠️ Could not create month_sin/cos because 'datum' does not exist.")
 
-# 7.2) Definir columnas finales del dataset (basadas en las que usó tu compi + revisión) 🎯📋
+# 7.2) Define final columns of the dataset (based on what your teammate used + review) 🎯📋
 columnas_finales = [
     "datum", "station_code", "elevation_station",
     "TA", "TSS_meas", "RH", "VW", "DW",
@@ -168,39 +168,39 @@ columnas_finales = [
 
 target = "dangerLevel"
 
-# 7.3) Comprobar si todas existen en el DataFrame 🧐
+# 7.3) Check if all of them exist in the DataFrame 🧐
 faltantes = [c for c in columnas_finales if c not in df.columns]
 if faltantes:
-    print(f"[WARN] ⚠️ Las siguientes columnas NO están en el DataFrame: {faltantes}")
+    print(f"[WARN] ⚠️ The following columns are NOT present in the DataFrame: {faltantes}")
 else:
-    print("[OK] ✅ Todas las columnas finales están presentes en el DataFrame.")
+    print("[OK] ✅ All final columns are present in the DataFrame.")
 
-# 7.4) Crear dataset final solo con las columnas seleccionadas 🧱
+# 7.4) Create final dataset with only the selected columns 🧱
 data_final = df[columnas_finales + [target]].copy()
-print(f"[INFO] 📦 Dataset reducido creado con {len(columnas_finales)} columnas + target.")
+print(f"[INFO] 📦 Reduced dataset created with {len(columnas_finales)} columns + target.")
 
-# 7.5) Diagnóstico de valores nulos en las columnas finales 🕳️
-print("\n[INFO] 🔍 Nulos por columna en dataset final:")
+# 7.5) Missing values diagnostics in the final columns 🕳️
+print("\n[INFO] 🔍 Nulls per column in the final dataset:")
 nulos_final = data_final.isna().sum().sort_values(ascending=False)
-print(nulos_final[nulos_final > 0])  # solo muestra las que tienen nulos
+print(nulos_final[nulos_final > 0])  # show only those with nulls
 
 if nulos_final.sum() == 0:
-    print("[OK] ✅ No hay valores nulos en las columnas seleccionadas.")
+    print("[OK] ✅ There are no null values in the selected columns.")
 else:
-    print(f"[INFO] ℹ️ Total de valores nulos encontrados: {nulos_final.sum()}")
+    print(f"[INFO] ℹ️ Total null values found: {nulos_final.sum()}")
 
-# 7.6) Vista previa del dataset final 👀
-print("\n[INFO] 🧾 Primeras filas del dataset final:")
+# 7.6) Preview of the final dataset 👀
+print("\n[INFO] 🧾 First rows of the final dataset:")
 print(data_final.head())
 
-# 7.7) Siguiente paso recomendado 🧭
-print("\n[➡️] Próximo paso: Preprocesado (imputar nulos, codificar station_code, escalar numéricas, dividir en train/val/test)")
+# 7.7) Recommended next step 🧭
+print("\n[➡️] Next step: Preprocessing (impute nulls, encode station_code, scale numeric features, split into train/val/test)")
 print("="*70)
 
-# 7.8) Guardar dataset final para siguientes etapas 💾✅
+# 7.8) Save final dataset for subsequent stages 💾✅
 OUT_FINAL_PATH = "data/data_final.csv"
 data_final.to_csv(OUT_FINAL_PATH, index=False)
-print(f"[OK] 💾 Dataset final guardado en: {OUT_FINAL_PATH}")
+print(f"[OK] 💾 Final dataset saved to: {OUT_FINAL_PATH}")
 
 
-"""EL DESBALANCEO DE CLASES SE TRATA EN EL PASO DE MODELADO, NO AQUÍ."""
+"""CLASS IMBALANCE IS HANDLED IN THE MODELING STEP, NOT HERE."""
