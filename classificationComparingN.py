@@ -9,7 +9,7 @@ from sklearn.metrics import (accuracy_score, precision_recall_fscore_support,
 import matplotlib.pyplot as plt
 
 # =========================
-# Semillas (sin determinismo forzado)
+# Seeds (without forced determinism)
 # =========================
 GLOBAL_SEED = 42
 np.random.seed(GLOBAL_SEED)
@@ -17,7 +17,7 @@ random.seed(GLOBAL_SEED)
 tf.random.set_seed(GLOBAL_SEED)
 
 # =========================
-# Rutas y artefactos
+# Paths and artifacts
 # =========================
 DATA_DIR    = "artifacts/datasets"
 PP_DIR      = "artifacts/preprocess"
@@ -27,7 +27,7 @@ os.makedirs(MODELS_DIR, exist_ok=True)
 os.makedirs(REPORTS_DIR, exist_ok=True)
 
 # =========================
-# Carga de datos
+# Data loading
 # =========================
 X_train = np.load(os.path.join(DATA_DIR, "X_train.npz"))["X_train"].astype("float32")
 X_val   = np.load(os.path.join(DATA_DIR, "X_val.npz"))["X_val"].astype("float32")
@@ -42,13 +42,13 @@ y_val_c   = (y_val   - 1).astype("int32")
 y_test_c  = (y_test  - 1).astype("int32")
 
 # =========================
-# Normalización (UNA instancia compartida, como en tu script 1-run)
+# Normalization (ONE shared instance, as in your 1-run script)
 # =========================
 normalizer = layers.Normalization()
 normalizer.adapt(X_train)
 
 # =========================
-# Pesos de clase
+# Class weights
 # =========================
 with open(os.path.join(PP_DIR, "class_weight.json")) as f:
     cw_1_5 = json.load(f)
@@ -62,7 +62,7 @@ MAX_EPOCHS  = 120
 PATIENCE_ES = 20
 BATCH_SIZE  = 64
 LR_BASE     = 1e-3
-N_TRIALS    = 10
+N_TRIALS    = 5
 
 early_stop = callbacks.EarlyStopping(
     monitor="val_loss",
@@ -78,7 +78,7 @@ reduce_lr  = callbacks.ReduceLROnPlateau(
 )
 
 # =========================
-# Builder (usa la misma capa normalizer global)
+# Builder (uses the same global normalizer layer)
 # =========================
 def build_mlp(input_dim, widths, lr=LR_BASE):
     model = tf.keras.Sequential([layers.Input(shape=(input_dim,)), normalizer])
@@ -93,19 +93,19 @@ def build_mlp(input_dim, widths, lr=LR_BASE):
     return model
 
 # =========================
-# Arquitecturas (igual que tu 1-run; ojo a mlp_small2 si quieres 64->32)
+# Architectures (same as your 1-run; watch mlp_small2 if you want 64->32)
 # =========================
 ARCHS = {
     "linear_softmax": dict(widths=[],        lr=LR_BASE),
     "mlp_1hidden_64": dict(widths=[64],      lr=LR_BASE),
     "mlp_small1":     dict(widths=[64, 32],  lr=LR_BASE),
-    "mlp_small2":     dict(widths=[32, 64],  lr=LR_BASE),  # o [64, 32] si querías mismo orden
+    "mlp_small2":     dict(widths=[32, 64],  lr=LR_BASE),  # or [64, 32] if you wanted the same order
     "mlp_medium":     dict(widths=[128, 64, 32], lr=8e-4),
     "mlp_deep":       dict(widths=[256,128,64,32], lr=8e-4),
 }
 
 # =========================
-# Métricas & matriz de confusión
+# Metrics & confusion matrix
 # =========================
 CLASSES_1_5 = np.array([1, 2, 3, 4, 5])
 
@@ -128,7 +128,9 @@ def evaluate_probs(p, y_true_0_4, save_prefix=None):
         cm = confusion_matrix(y_true_1_5, pred_1_5, labels=CLASSES_1_5)
         cm = cm.astype("float")
         row_sums = cm.sum(axis=1, keepdims=True)
-        cm_norm = np.divide(cm, np.maximum(row_sums, 1), out=np.zeros_like(cm), where=row_sums!=0)
+        cm_norm = np.divide(cm, np.maximum(row_sums, 1),
+                            out=np.zeros_like(cm),
+                            where=row_sums != 0)
 
         fig = plt.figure(figsize=(6,5))
         plt.imshow(cm_norm, interpolation="nearest")
@@ -155,18 +157,18 @@ def evaluate_probs(p, y_true_0_4, save_prefix=None):
     )
 
 # =========================
-# 10 repeticiones por arquitectura, conservando SOLO la mejor
+# 10 repetitions per architecture, keeping ONLY the best
 # =========================
 best_rows = []
 
 for name, cfg in ARCHS.items():
-    print(f"\n=================== Arquitectura: {name} ===================")
+    print(f"\n=================== Architecture: {name} ===================")
 
     best_metrics = None
     best_ckpt_dst = os.path.join(MODELS_DIR, f"{name}_best.keras")
     best_cm_png  = os.path.join(REPORTS_DIR, f"{name}_cm_norm.png")
 
-    # limpia restos previos
+    # clean previous leftovers
     if os.path.exists(best_ckpt_dst): os.remove(best_ckpt_dst)
     if os.path.exists(best_cm_png):  os.remove(best_cm_png)
 
@@ -219,7 +221,7 @@ for name, cfg in ARCHS.items():
             if os.path.exists(ckpt_tmp): os.remove(ckpt_tmp)
             cm_tmp_png = f"{cm_prefix_tmp}_cm_norm.png"
             if os.path.exists(cm_tmp_png): os.remove(cm_tmp_png)
-        # Limpieza de posibles shards (por si Keras guardó formato TF)
+        # Cleanup of possible shards (in case Keras saved TF-format shards)
         for ext in [".data-00000-of-00001", ".index"]:
             if os.path.exists(ckpt_tmp + ext): os.remove(ckpt_tmp + ext)
 
@@ -239,16 +241,16 @@ for name, cfg in ARCHS.items():
     })
 
 # =========================
-# Tabla final (solo mejores por arquitectura) y guardado
+# Final table (only best per architecture) and saving
 # =========================
 df_best = pd.DataFrame(best_rows).sort_values(["macro_f1","accuracy"], ascending=False)
 cols_show = ["arch","accuracy","macro_f1","mae_ord","rmse_ord",
              "f1_c1","f1_c2","f1_c3","f1_c4","f1_c5","ckpt","cm_png"]
-print("\n=== MEJOR MODELO POR ARQUITECTURA (ordenado por macro_f1, luego accuracy) ===")
+print("\n=== BEST MODEL PER ARCHITECTURE (sorted by macro_f1, then accuracy) ===")
 print(df_best[cols_show].to_string(index=False))
 
 csv_out = os.path.join(REPORTS_DIR, "classification_comparison_best_per_arch.csv")
 df_best.to_csv(csv_out, index=False)
-print(f"\n[OK] Resumen guardado en: {csv_out}")
-print(f"[OK] Checkpoints finales en: {MODELS_DIR}/<arch>_best.keras")
-print(f"[OK] Matrices de confusión finales en: {REPORTS_DIR}/<arch>_cm_norm.png")
+print(f"\n[OK] Summary saved to: {csv_out}")
+print(f"[OK] Final checkpoints in: {MODELS_DIR}/<arch>_best.keras")
+print(f"[OK] Final confusion matrices in: {REPORTS_DIR}/<arch>_cm_norm.png")

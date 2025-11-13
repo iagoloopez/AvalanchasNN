@@ -13,17 +13,17 @@ random.seed(42)
 tf.random.set_seed(42)
 
 # =========================
-# Rutas y artefactos
+# Paths and artifacts
 # =========================
-DATA_DIR   = "artifacts/datasets"
-PP_DIR     = "artifacts/preprocess"
-MODELS_DIR = "artifacts/models"
+DATA_DIR    = "artifacts/datasets"
+PP_DIR      = "artifacts/preprocess"
+MODELS_DIR  = "artifacts/models"
 REPORTS_DIR = "artifacts/reports"
 os.makedirs(MODELS_DIR, exist_ok=True)
 os.makedirs(REPORTS_DIR, exist_ok=True)
 
 # =========================
-# Carga de datos
+# Data loading
 # =========================
 X_train = np.load(os.path.join(DATA_DIR, "X_train.npz"))["X_train"].astype("float32")
 X_val   = np.load(os.path.join(DATA_DIR, "X_val.npz"))["X_val"].astype("float32")
@@ -32,33 +32,33 @@ y_train = np.load(os.path.join(DATA_DIR, "y_train.npy")).astype("int32")
 y_val   = np.load(os.path.join(DATA_DIR, "y_val.npy")).astype("int32")
 y_test  = np.load(os.path.join(DATA_DIR, "y_test.npy")).astype("int32")
 
-# Convertimos 1–5 -> 0–4 (sparse)
+# We convert 1–5 -> 0–4 (sparse)
 y_train_c = (y_train - 1).astype("int32")
 y_val_c   = (y_val   - 1).astype("int32")
 y_test_c  = (y_test  - 1).astype("int32")
 
 # =========================
-# Normalización equivalente
+# Equivalent normalization
 # =========================
 normalizer = layers.Normalization()
 normalizer.adapt(X_train)
 
 # =========================
-# Pesos de clase
+# Class weights
 # =========================
 with open(os.path.join(PP_DIR, "class_weight.json")) as f:
     cw_1_5 = json.load(f)
-# Reindexamos a 0..4
+# Reindex to 0..4
 class_weight = {int(k)-1: float(v) for k, v in cw_1_5.items()}
 print("[INFO] class_weight:", class_weight)
 
 # =========================
-# Callbacks para el entrenamiento
+# Callbacks for training
 # =========================
-MAX_EPOCHS = 120
+MAX_EPOCHS  = 120
 PATIENCE_ES = 20
-BATCH_SIZE = 64
-LR_BASE = 1e-3
+BATCH_SIZE  = 64
+LR_BASE     = 1e-3
 
 early_stop = callbacks.EarlyStopping(
     monitor="val_loss",
@@ -80,7 +80,7 @@ def build_mlp(input_dim, widths, lr=LR_BASE):
     model = tf.keras.Sequential([layers.Input(shape=(input_dim,)), normalizer])
     for w in widths:
         model.add(layers.Dense(w, activation="relu"))
-    model.add(layers.Dense(5, activation="softmax"))  # etiquetas 1..5
+    model.add(layers.Dense(5, activation="softmax"))  # labels 1..5
     model.compile(
         optimizer=optimizers.Adam(learning_rate=lr),
         loss="sparse_categorical_crossentropy",
@@ -89,24 +89,25 @@ def build_mlp(input_dim, widths, lr=LR_BASE):
     return model
 
 # =========================
-# Arquitecturas
+# Architectures
 # =========================
 ARCHS = {
-    "linear_softmax": dict(widths=[],        lr=LR_BASE),
-    "mlp_1hidden_64": dict(widths=[64],      lr=LR_BASE),
-    "mlp_small1": dict(widths=[64, 32],  lr=LR_BASE),
-    "mlp_small2": dict(widths=[32, 64], lr=LR_BASE),
-    "mlp_medium": dict(widths=[128, 64, 32], lr=8e-4),
-    "mlp_deep": dict(widths=[256,128,64,32], lr=8e-4),
+    "linear_softmax": dict(widths=[],              lr=LR_BASE),
+    "mlp_1hidden_64": dict(widths=[64],            lr=LR_BASE),
+    "mlp_small1":     dict(widths=[64, 32],        lr=LR_BASE),
+    "mlp_small2":     dict(widths=[32, 64],        lr=LR_BASE),
+    "mlp_medium":     dict(widths=[128, 64, 32],   lr=8e-4),
+    "mlp_deep":       dict(widths=[256,128,64,32], lr=8e-4),
 }
 
 # =========================
-# Métricas & matriz de confusión
+# Metrics & confusion matrix
 # =========================
 CLASSES_1_5 = np.array([1, 2, 3, 4, 5])
 
 def evaluate_probs(p, y_true_0_4, save_prefix=None):
-    # para operar la red tanto las salidas deseadas como las obtenidas por la red estan en un rango del 0 al 4 y para hacer el testeo cambiamos esto aqui
+    # For operating the network, both the targets and the outputs are in the 0–4 range;
+    # for evaluation we convert them here to 1–5.
     y_true_1_5 = y_true_0_4 + 1
     pred_0_4 = np.argmax(p, axis=1)
     pred_1_5 = pred_0_4 + 1
@@ -121,14 +122,16 @@ def evaluate_probs(p, y_true_0_4, save_prefix=None):
     mae = mean_absolute_error(y_true_1_5, expected)
     rmse = mean_squared_error(y_true_1_5, expected) ** 0.5
 
-    # Matriz de confusión normalizada
+    # Normalized confusion matrix
     if save_prefix is not None:
         cm = confusion_matrix(y_true_1_5, pred_1_5, labels=CLASSES_1_5)
         cm = cm.astype("float")
         row_sums = cm.sum(axis=1, keepdims=True)
-        cm_norm = np.divide(cm, np.maximum(row_sums, 1), out=np.zeros_like(cm), where=row_sums!=0)
+        cm_norm = np.divide(cm, np.maximum(row_sums, 1),
+                            out=np.zeros_like(cm),
+                            where=row_sums != 0)
 
-        fig = plt.figure(figsize=(6,5))
+        fig = plt.figure(figsize=(6, 5))
         plt.imshow(cm_norm, interpolation="nearest")
         plt.title("Normalized Confusion Matrix (per true class)")
         plt.colorbar()
@@ -146,13 +149,13 @@ def evaluate_probs(p, y_true_0_4, save_prefix=None):
         fig.savefig(png_path, dpi=160, bbox_inches="tight")
         plt.close(fig)
 
-#   accuracy  -> porcentaje de aciertos exactos (predicción == valor real)
-#   macro_f1  -> media del F1-score de todas las clases (mide equilibrio entre precisión y recall)
-#   mae_ord   -> error absoluto medio entre el valor real y la esperanza de la predicción
-#                (útil al tratar el problema como ordinal: cuánto se pasa o se queda corto el modelo)
-#   rmse_ord  -> raíz del error cuadrático medio entre valor real y esperanza predicha
-#                (penaliza más los errores grandes)
-#   f1_c1..f1_c5 -> F1-score individual de cada clase (1, 2, 3, 4, 5)
+    #   accuracy   -> percentage of exact hits (prediction == true value)
+    #   macro_f1   -> mean F1-score across all classes (balances precision and recall)
+    #   mae_ord    -> mean absolute error between true value and expected value of the prediction
+    #                 (useful when treating the problem as ordinal: how much the model overshoots or undershoots)
+    #   rmse_ord   -> root mean squared error between true value and expected value
+    #                 (penalizes large errors more strongly)
+    #   f1_c1..f1_c5 -> individual F1-score for each class (1, 2, 3, 4, 5)
     return dict(
         accuracy=acc, macro_f1=macro_f1,
         mae_ord=mae, rmse_ord=rmse,
@@ -160,14 +163,13 @@ def evaluate_probs(p, y_true_0_4, save_prefix=None):
     )
 
 
-
 # =========================
-# Entrenamiento y evaluación
+# Training and evaluation
 # =========================
 all_results = []
 
 for name, cfg in ARCHS.items():
-    print(f"\n===== Entrenando arquitectura: {name} =====")
+    print(f"\n===== Training Architecture: {name} =====")
 
     model = build_mlp(
         input_dim=X_train.shape[1],
@@ -206,16 +208,16 @@ for name, cfg in ARCHS.items():
     all_results.append(metrics)
 
 # =========================
-# Tabla final y guardado
+# Final table and saving
 # =========================
 df_res = pd.DataFrame(all_results).sort_values(["macro_f1","accuracy"], ascending=False)
 cols_show = ["arch","accuracy","macro_f1","mae_ord","rmse_ord",
              "f1_c1","f1_c2","f1_c3","f1_c4","f1_c5",
              "epochs_run","best_epoch","ckpt"]
-print("\n=== COMPARATIVA DE ARQUITECTURAS (ordenada por macro_f1, luego accuracy) ===")
+print("\n=== ARCHITECTURE COMPARISON (sorted by macro_f1, then accuracy) ===")
 print(df_res[cols_show].to_string(index=False))
 
 csv_out = os.path.join(REPORTS_DIR, "classification_comparison.csv")
 df_res.to_csv(csv_out, index=False)
-print(f"\n[OK] Resultados guardados en: {csv_out}")
-print(f"[OK] Matrices de confusión normalizadas en: {REPORTS_DIR}/<arch>_cm_norm.png")
+print(f"\n[OK] Results saved to: {csv_out}")
+print(f"[OK] Normalized confusion matrices saved in: {REPORTS_DIR}/<arch>_cm_norm.png")
